@@ -1,0 +1,10 @@
+{
+  "name": "MediaStream 播放器",
+  "short_name": "MediaStream",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f1a",
+  "theme_color": "#0b0f1a",
+  "orientation": "any",
+  "description": "本地与网络音视频播放器，支持字幕翻译与资源搜索"
+}

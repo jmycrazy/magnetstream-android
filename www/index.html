@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f1a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>MediaStream — 播放器</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --bg: #0b0f1a;
+      --panel: #121726;
+      --panel-2: #1a2032;
+      --border: #263048;
+      --text: #e6ebf5;
+      --muted: #8b96ad;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+    }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      height: 100%;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--panel); }
+    ::-webkit-scrollbar-thumb { background: #2d374e; border-radius: 9999px; }
+
+    /* 顶部栏 */
+    .topbar {
+      display: flex; align-items: center; gap: 10px;
+      padding: calc(env(safe-area-inset-top) + 10px) 16px 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand { font-weight: 700; font-size: 17px; letter-spacing: .2px; }
+    .brand span { color: var(--accent); }
+
+    .tabbar {
+      display: flex; gap: 4px; padding: 8px 12px;
+      background: var(--panel); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tab {
+      flex: 1; text-align: center; padding: 9px 4px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; color: var(--muted);
+      cursor: pointer; transition: all .15s; white-space: nowrap;
+    }
+    .tab.active { background: var(--panel-2); color: var(--text); }
+
+    .view { flex: 1; overflow-y: auto; padding: 16px; }
+
+    /* 卡片 */
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; margin-bottom: 12px;
+    }
+    .card-title { font-weight: 600; font-size: 14px; margin-bottom: 10px; color: var(--text); }
+
+    /* 播放器 */
+    #player-wrap {
+      position: relative; background: #000; border-radius: 14px; overflow: hidden;
+      aspect-ratio: 16/9; margin-bottom: 12px; flex-shrink: 0;
+    }
+    video { width: 100%; height: 100%; display: block; background: #000; }
+    #player-overlay {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      justify-content: flex-end; background: linear-gradient(transparent 40%, rgba(0,0,0,.85));
+      opacity: 1; transition: opacity .25s;
+    }
+    #player-overlay.hidden { opacity: 0; pointer-events: none; }
+    .controls { padding: 10px 14px; }
+    .ctrl-row { display: flex; align-items: center; gap: 12px; }
+    .btn {
+      background: none; border: none; color: var(--text); cursor: pointer;
+      width: 40px; height: 40px; border-radius: 10px; display: inline-flex;
+      align-items: center; justify-content: center; font-size: 18px;
+      transition: background .15s;
+    }
+    .btn:hover { background: rgba(255,255,255,.12); }
+    .btn:active { background: rgba(255,255,255,.2); }
+
+    .seek-track {
+      flex: 1; height: 4px; background: rgba(255,255,255,.25);
+      border-radius: 999px; position: relative; cursor: pointer;
+    }
+    .seek-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 999px; width: 0%; }
+    .seek-thumb {
+      position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%;
+      background: #fff; transform: translate(-50%, -50%); left: 0%;
+      box-shadow: 0 0 0 3px rgba(56,189,248,.5);
+    }
+    .time { font-size: 12px; color: #cbd5e1; font-variant-numeric: tabular-nums; min-width: 46px; text-align: center; }
+
+    /* 列表 */
+    .item {
+      display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 12px; margin-bottom: 8px; cursor: pointer; transition: border .15s;
+    }
+    .item:hover { border-color: var(--accent); }
+    .item.active { border-color: var(--accent); }
+    .item .thumb {
+      width: 52px; height: 52px; border-radius: 8px; background: #263048;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; flex-shrink: 0; color: var(--accent);
+    }
+    .item .meta { flex: 1; min-width: 0; }
+    .item .meta .t { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .item .meta .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* 输入 */
+    input[type=text], textarea {
+      width: 100%; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 13px; color: var(--text); font-size: 14px;
+      outline: none; transition: border .15s;
+    }
+    input[type=text]:focus, textarea:focus { border-color: var(--accent); }
+    .field-label { font-size: 12px; color: var(--muted); margin: 10px 0 6px; font-weight: 600; }
+
+    .primary-btn {
+      width: 100%; padding: 12px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff; font-weight: 700; font-size: 15px; cursor: pointer;
+      transition: opacity .15s;
+    }
+    .primary-btn:active { opacity: .85; }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px;
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px;
+      font-size: 12px; color: var(--muted); cursor: pointer; transition: all .15s;
+    }
+    .chip.on { background: var(--accent); color: #04202e; border-color: var(--accent); font-weight: 700; }
+
+    .subtitle-bar {
+      position: absolute; left: 0; right: 0; bottom: 78px; text-align: center;
+      pointer-events: none; padding: 0 20px;
+    }
+    .subtitle-text {
+      display: inline-block; background: rgba(0,0,0,.7); color: #fff;
+      padding: 6px 14px; border-radius: 8px; font-size: 15px; line-height: 1.5;
+      max-width: 90%;
+    }
+    .toast {
+      position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);
+      background: rgba(15,23,42,.95); color: #fff; padding: 10px 18px;
+      border-radius: 999px; font-size: 13px; z-index: 100; opacity: 0;
+      transition: opacity .25s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+    .empty {
+      text-align: center; color: var(--muted); padding: 40px 20px; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="topbar">
+      <div class="brand">Media<span>Stream</span></div>
+      <div style="flex:1"></div>
+      <button class="btn" id="btn-lang" title="语言/Language">🌐</button>
+    </div>
+
+    <div class="tabbar">
+      <div class="tab active" data-view="player">播放</div>
+      <div class="tab" data-view="search">搜索</div>
+      <div class="tab" data-view="subtitle">字幕</div>
+    </div>
+
+    <div class="view" id="view-player">
+      <div id="player-wrap">
+        <video id="video" playsinline webkit-playsinline></video>
+        <div class="subtitle-bar"><div class="subtitle-text" id="subtitle-text"></div></div>
+        <div id="player-overlay">
+          <div style="flex:1" id="tap-zone"></div>
+          <div class="controls">
+            <div class="ctrl-row">
+              <button class="btn" id="btn-play">⏸</button>
+              <span class="time" id="time-cur">00:00</span>
+              <div class="seek-track" id="seek">
+                <div class="seek-fill" id="seek-fill"></div>
+                <div class="seek-thumb" id="seek-thumb"></div>
+              </div>
+              <span class="time" id="time-dur">00:00</span>
+              <button class="btn" id="btn-full">⛶</button>
+            </div>
+            <div class="ctrl-row" style="margin-top:8px">
+              <button class="btn" id="btn-back">⏪</button>
+              <button class="btn" id="btn-fwd">⏩</button>
+              <div style="flex:1"></div>
+              <div class="chip" id="rate-chip">1.0x</div>
+              <button class="btn" id="btn-cc">CC</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" id="now-title">未在播放</div>
+        <div style="font-size:12px;color:var(--muted)" id="now-sub">选择一个本地文件或网络资源开始播放</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">打开资源</div>
+        <button class="primary-btn" id="btn-open-file">📁 打开本地文件</button>
+        <div style="height:8px"></div>
+        <input type="text" id="input-url" placeholder="粘贴视频/音频直链 URL" />
+        <div style="height:8px"></div>
+        <button class="primary-btn" id="btn-open-url">▶ 播放网络链接</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">播放列表</div>
+        <div id="playlist"></div>
+      </div>
+    </div>
+
+    <div class="view" id="view-search" style="display:none">
+      <div class="card">
+        <div class="card-title">搜索开放媒体资源</div>
+        <input type="text" id="input-search" placeholder="输入关键词，如 Big Buck Bunny、Sintel" />
+        <div style="height:8px"></div>
+        <button class="primary-btn" id="btn-search">搜索</button>
+        <div style="font-size:11px;color:var(--muted);margin-top:10px">
+          数据来自互联网档案馆 archive.org，均为开放授权/公共领域内容。
+        </div>
+      </div>
+      <div id="search-results"></div>
+    </div>
+
+    <div class="view" id="view-subtitle" style="display:none">
+      <div class="card">
+        <div class="card-title">字幕</div>
+        <div class="field-label">字幕文件（.srt / .vtt，可直接粘贴 URL 或文本）</div>
+        <input type="text" id="input-sub-url" placeholder="粘贴字幕 URL" />
+        <div style="height:6px"></div>
+        <textarea id="input-sub-text" rows="4" placeholder="或直接粘贴字幕内容（SRT/VTT 格式）"></textarea>
+        <div style="height:8px"></div>
+        <button class="primary-btn" id="btn-load-sub">加载字幕</button>
+      </div>
+      <div class="card">
+        <div class="card-title">翻译设置</div>
+        <div class="field-label">同声翻译（把外文字幕实时译成中文）</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="chip" id="chip-trans-off">关闭</div>
+          <div class="chip on" id="chip-trans-zh">中文字幕</div>
+          <div class="chip" id="chip-trans-dual">双语</div>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:10px">
+          翻译使用本地词典 + 浏览器内置能力，在无字幕时不显示。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="file-input" accept="video/*,audio/*" style="display:none" multiple />
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ============ 国际化 ============
+    const I18N = {
+      zh: {
+        now_title: '未在播放', now_sub: '选择一个本地文件或网络资源开始播放',
+        open_res: '打开资源', open_file: '📁 打开本地文件', url_ph: '粘贴视频/音频直链 URL',
+        play_url: '▶ 播放网络链接', playlist: '播放列表',
+        search_title: '搜索开放媒体资源', search_ph: '输入关键词，如 Big Buck Bunny、Sintel',
+        search_btn: '搜索', search_hint: '数据来自互联网档案馆 archive.org，均为开放授权/公共领域内容。',
+        sub_title: '字幕', sub_url_ph: '粘贴字幕 URL', sub_text_ph: '或直接粘贴字幕内容（SRT/VTT 格式）',
+        load_sub: '加载字幕', trans_title: '翻译设置', trans_label: '同声翻译（把外文字幕实时译成中文）',
+        trans_off: '关闭', trans_zh: '中文字幕', trans_dual: '双语',
+        trans_hint: '翻译使用本地词典 + 浏览器内置能力，在无字幕时不显示。',
+        tab_player: '播放', tab_search: '搜索', tab_sub: '字幕',
+        toast_no_video: '请先选择要播放的资源', toast_url_invalid: '链接无效或无法播放',
+        toast_sub_loaded: '字幕已加载', toast_sub_none: '未找到可用字幕',
+        toast_searching: '搜索中…', toast_search_empty: '没有找到结果',
+        toast_added: '已加入播放列表', toast_copied: '已复制',
+      },
+      en: {
+        now_title: 'Not playing', now_sub: 'Pick a local file or a network URL to start',
+        open_res: 'Open Source', open_file: '📁 Open local file', url_ph: 'Paste a direct video/audio URL',
+        play_url: '▶ Play URL', playlist: 'Playlist',
+        search_title: 'Search open media', search_ph: 'Keyword, e.g. Big Buck Bunny, Sintel',
+        search_btn: 'Search', search_hint: 'Powered by archive.org (open / public domain content).',
+        sub_title: 'Subtitles', sub_url_ph: 'Paste subtitle URL', sub_text_ph: 'Or paste subtitle text (SRT/VTT)',
+        load_sub: 'Load subtitle', trans_title: 'Translation', trans_label: 'Live-translate foreign subtitles to Chinese',
+        trans_off: 'Off', trans_zh: 'Chinese only', trans_dual: 'Bilingual',
+        trans_hint: 'Uses local dictionary + browser capability; hidden when no subtitle.',
+        tab_player: 'Play', tab_search: 'Search', tab_sub: 'Subtitles',
+        toast_no_video: 'Pick a media source first', toast_url_invalid: 'Invalid or unplayable URL',
+        toast_sub_loaded: 'Subtitles loaded', toast_sub_none: 'No subtitle found',
+        toast_searching: 'Searching…', toast_search_empty: 'No results',
+        toast_added: 'Added to playlist', toast_copied: 'Copied',
+      }
+    };
+    let LANG = localStorage.getItem('ms_lang') || 'zh';
+    function t(key){ return (I18N[LANG] && I18N[LANG][key]) || key; }
+  </script>
+  <script src="./app.js"></script>
+</body>
+</html>
